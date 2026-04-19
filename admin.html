@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - TaskMaster</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="static/css/style.css">
+    <link rel="stylesheet" href="static/css/admin.css">
+</head>
+<body class="admin-page">
+    <canvas id="stars-canvas"></canvas>
+
+    <div class="admin-container">
+        <header class="admin-header">
+            <div class="header-left">
+                <a href="index.html" class="back-link"><i class="fa-solid fa-arrow-left"></i> Dashboard</a>
+                <h1>Admin Control <span class="accent">Panel</span></h1>
+            </div>
+            <div class="header-right">
+                <div class="concurrency-badge">
+                    <i class="fa-solid fa-users"></i>
+                    <span id="active-count">0</span> / 5 Active
+                </div>
+                <button id="logout-btn" class="action-icon" title="Logout" style="margin-left: 15px; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.2rem;"><i class="fa-solid fa-right-from-bracket"></i></button>
+            </div>
+        </header>
+
+        <div class="admin-grid">
+            <!-- User Table Section -->
+            <section class="admin-card user-list-section">
+                <div class="card-header">
+                    <h2><i class="fa-solid fa-user-group"></i> User Management</h2>
+                    <button id="open-add-user" class="btn-primary-small"><i class="fa-solid fa-plus"></i> Add User</button>
+                </div>
+                <div class="table-wrapper">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Status</th>
+                                <th>Last Login</th>
+                                <th>Last Logout</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="user-table-body">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Status Logs / Activity Section -->
+            <section class="admin-card stats-section">
+                <div class="card-header">
+                    <h2><i class="fa-solid fa-circle-info"></i> Security Info</h2>
+                </div>
+                <div class="info-content">
+                    <div class="info-item">
+                        <span class="label">Concurrent Limit</span>
+                        <span class="value">5 Users Max</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Auto-Logout on Refresh</span>
+                        <span class="value active">Enabled</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Inspect User Tasks Modal -->
+    <div id="inspect-modal" class="modal hidden">
+        <div class="modal-box wide">
+            <div class="modal-header">
+                <h3 id="inspect-user-title">User Tasks</h3>
+                <button id="close-inspect-modal"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="inspect-task-list" class="inspect-task-list">
+                <!-- JS populated -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Add User Modal -->
+    <div id="user-modal" class="modal hidden">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Create New User</h3>
+                <button id="close-user-modal"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="add-user-form">
+                <div class="mgroup">
+                    <label>USERNAME</label>
+                    <input type="text" id="new-username" placeholder="Login ID" required>
+                </div>
+                <div class="mgroup">
+                    <label>DISPLAY NAME</label>
+                    <input type="text" id="new-display-name" placeholder="Public name">
+                </div>
+                <div class="mgroup">
+                    <label>PASSWORD</label>
+                    <input type="password" id="new-password" placeholder="At least 6 characters" required>
+                </div>
+                <button type="submit" class="submit-btn">Create Account</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="static/js/stars.js"></script>
+    <script src="static/js/auth.js"></script>
+    <script>
+        // Admin Logic
+        async function fetchUsers() {
+            try {
+                const res = await fetch('api.php/admin/users');
+                if (res.status === 403) {
+                    window.location.href = 'index.html';
+                    return;
+                }
+                const users = await res.json();
+                renderUsers(users);
+                updateStats(users);
+            } catch (e) {
+                console.error('Failed to fetch users', e);
+            }
+        }
+
+        function escapeHtml(value) {
+            const div = document.createElement('div');
+            div.textContent = value || '';
+            return div.innerHTML;
+        }
+
+        function renderUsers(users) {
+            const tbody = document.getElementById('user-table-body');
+            tbody.innerHTML = '';
+            
+            users.forEach(user => {
+                const tr = document.createElement('tr');
+                const isOnline = user.is_online == 1;
+                
+                tr.innerHTML = `
+                    <td>
+                        <div class="user-info">
+                            <span class="uname-main">${escapeHtml(user.username)}</span>
+                            <span class="uname-sub">${escapeHtml(user.display_name || '')}</span>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="status-badge ${isOnline ? 'online' : 'offline'}">
+                            ${isOnline ? 'Active' : 'Offline'}
+                        </span>
+                    </td>
+                    <td>${user.last_login_at || '-'}</td>
+                    <td>${user.last_logout_at || '-'}</td>
+                    <td>
+                        <div class="action-btns">
+                            <button class="btn-inspect" data-user-id="${user.id}" data-username="${escapeHtml(user.username)}" title="View Tasks"><i class="fa-solid fa-list-check"></i></button>
+                            ${!user.is_admin ? 
+                                `<button class="btn-delete" data-user-id="${user.id}" title="Delete User"><i class="fa-solid fa-trash"></i></button>` : 
+                                `<span class="system-tag">System</span>`
+                            }
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            tbody.querySelectorAll('.btn-inspect').forEach(btn => {
+                btn.addEventListener('click', () => viewUserTasks(btn.dataset.userId, btn.dataset.username));
+            });
+
+            tbody.querySelectorAll('.btn-delete').forEach(btn => {
+                btn.addEventListener('click', () => deleteUser(btn.dataset.userId));
+            });
+        }
+
+        function updateStats(users) {
+            const onlineCount = users.filter(u => u.is_online == 1).length;
+            document.getElementById('active-count').textContent = onlineCount;
+            const badge = document.querySelector('.concurrency-badge');
+            if (onlineCount >= 5) {
+                badge.classList.add('limit-reached');
+            } else {
+                badge.classList.remove('limit-reached');
+            }
+        }
+
+        async function deleteUser(id) {
+            if (!confirm('Are you sure you want to delete this user? All their tasks will be lost.')) return;
+            try {
+                const res = await fetch(`api.php/admin/users/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (!res.ok) {
+                    alert(data.error || 'Failed to delete user');
+                    return;
+                }
+                fetchUsers();
+            } catch (e) {
+                alert('Failed to delete user');
+            }
+        }
+
+        async function viewUserTasks(id, username) {
+            try {
+                const res = await fetch(`api.php/admin/users/${id}/tasks`);
+                const tasks = await res.json();
+                
+                const taskModal = document.getElementById('inspect-modal');
+                const taskList = document.getElementById('inspect-task-list');
+                document.getElementById('inspect-user-title').textContent = `${username}'s Tasks`;
+                
+                taskList.innerHTML = '';
+                if (tasks.length === 0) {
+                    taskList.innerHTML = '<div class="no-tasks">No tasks found for this user.</div>';
+                } else {
+                    tasks.forEach(task => {
+                        const div = document.createElement('div');
+                        div.className = `task-inspect-item ${task.status}`;
+                        div.innerHTML = `
+                            <div class="t-main">
+                                <span class="t-title">${escapeHtml(task.title)}</span>
+                                <span class="t-type">${escapeHtml(task.list_type)}</span>
+                            </div>
+                            <div class="t-status">${escapeHtml(task.status)}</div>
+                        `;
+                        taskList.appendChild(div);
+                    });
+                }
+                taskModal.classList.remove('hidden');
+            } catch (e) {
+                alert('Failed to fetch tasks');
+            }
+        }
+
+        // Modal Handlers
+        const modal = document.getElementById('user-modal');
+        const inspectModal = document.getElementById('inspect-modal');
+
+        document.getElementById('open-add-user').onclick = () => modal.classList.remove('hidden');
+        document.getElementById('close-user-modal').onclick = () => modal.classList.add('hidden');
+        document.getElementById('close-inspect-modal').onclick = () => inspectModal.classList.add('hidden');
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) modal.classList.add('hidden');
+        });
+        inspectModal.addEventListener('click', (e) => {
+            if (e.target === inspectModal) inspectModal.classList.add('hidden');
+        });
+        
+        document.getElementById('add-user-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('new-username').value;
+            const display_name = document.getElementById('new-display-name').value;
+            const password = document.getElementById('new-password').value;
+
+            if (password.length < 6) {
+                alert('Password must be at least 6 characters');
+                return;
+            }
+
+            try {
+                const res = await fetch('api.php/admin/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, display_name, password })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    modal.classList.add('hidden');
+                    e.target.reset();
+                    fetchUsers();
+                } else {
+                    alert(data.error);
+                }
+            } catch (e) {
+                alert('Error creating user');
+            }
+        };
+
+        // Logout Handler
+        const logoutBtn = document.getElementById('logout-btn');
+        if (logoutBtn) {
+            logoutBtn.onclick = () => {
+                if (confirm("Sign out of TaskMaster?")) {
+                    window.logout && window.logout();
+                }
+            };
+        }
+
+        // Initial load
+        fetchUsers();
+        // Refresh every 10 seconds for real-time monitoring
+        setInterval(fetchUsers, 10000);
+    </script>
+</body>
+</html>

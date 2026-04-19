@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - TaskMaster</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="static/css/login.css">
+</head>
+<body>
+    <canvas id="stars-canvas"></canvas>
+
+    <div class="login-container">
+        <div class="auth-card">
+            <div class="auth-logo">
+                <i class="fa-solid fa-bolt"></i>
+            </div>
+            <h1 class="auth-title" id="page-title">TaskMaster</h1>
+            <p class="auth-subtitle" id="page-subtitle">Sign in to manage your productivity</p>
+
+            <div id="auth-error" class="auth-error">Invalid username or password</div>
+
+            <form id="auth-form" class="auth-form">
+                <div class="input-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" placeholder="Enter username" required autocomplete="username">
+                </div>
+                
+                <div class="input-group" id="display-name-group" style="display: none;">
+                    <label for="display-name">Display Name</label>
+                    <input type="text" id="display-name" placeholder="How should we call you?">
+                </div>
+
+                <div class="input-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Enter password" required autocomplete="current-password">
+                </div>
+
+                <button type="submit" id="submit-btn" class="auth-submit">Sign In</button>
+            </form>
+
+            <div id="setup-info" class="setup-info">
+                <i class="fa-solid fa-shield-halved"></i> Initial Setup: Create your admin account to secure TaskMaster.
+            </div>
+        </div>
+    </div>
+
+    <script src="static/js/stars.js"></script>
+    <script>
+        const form = document.getElementById('auth-form');
+        const errorDiv = document.getElementById('auth-error');
+        const setupInfo = document.getElementById('setup-info');
+        const pageTitle = document.getElementById('page-title');
+        const pageSubtitle = document.getElementById('page-subtitle');
+        const submitBtn = document.getElementById('submit-btn');
+        const displayNameGroup = document.getElementById('display-name-group');
+
+        let isSetupMode = false;
+
+        async function checkStatus() {
+            try {
+                const res = await fetch('api.php/auth/status');
+                const data = await res.json();
+                
+                if (data.logged_in) {
+                    window.location.href = 'index.html';
+                    return;
+                }
+
+                if (data.is_setup_required) {
+                    isSetupMode = true;
+                    pageTitle.innerHTML = 'Welcome to TaskMaster';
+                    pageSubtitle.textContent = 'Let\'s secure your application';
+                    submitBtn.textContent = 'Create Admin Account';
+                    setupInfo.style.display = 'block';
+                    displayNameGroup.style.display = 'block';
+                }
+            } catch (e) {
+                console.error('Auth check failed', e);
+            }
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorDiv.style.display = 'none';
+            submitBtn.disabled = true;
+            submitBtn.textContent = isSetupMode ? 'Creating Account...' : 'Signing In...';
+
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const displayName = document.getElementById('display-name').value;
+
+            const endpoint = isSetupMode ? 'api.php/auth/setup' : 'api.php/auth/login';
+            const payload = { username, password };
+            if (isSetupMode) payload.display_name = displayName;
+
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    if (isSetupMode) {
+                        // Success after setup, now login automatically
+                        isSetupMode = false;
+                        form.dispatchEvent(new Event('submit'));
+                    } else {
+                        sessionStorage.setItem('isLoggedIn', 'true');
+                        window.location.href = 'index.html';
+                    }
+                } else {
+                    errorDiv.textContent = data.error || 'Authentication failed';
+                    errorDiv.style.display = 'block';
+                }
+            } catch (err) {
+                errorDiv.textContent = 'Connection error. Please try again.';
+                errorDiv.style.display = 'block';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = isSetupMode ? 'Create Admin Account' : 'Sign In';
+            }
+        });
+
+        checkStatus();
+    </script>
+</body>
+</html>
